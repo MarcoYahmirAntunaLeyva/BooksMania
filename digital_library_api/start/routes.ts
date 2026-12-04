@@ -19,6 +19,7 @@ router.group(() => {
     router.get('/external-books/search', [Library, 'search'])
     router.post('/books/import', [Library, 'importBook'])
     router.post('/book-requests', [Library, 'requestBook'])
+    router.get('/book-requests/me', [Library, 'myBookRequests'])
     router.get('/book-requests', [Library, 'bookRequests'])
     router.patch('/book-requests/:id/approve', [Library, 'approveBookRequest'])
     router.patch('/book-requests/:id/reject', [Library, 'rejectBookRequest'])

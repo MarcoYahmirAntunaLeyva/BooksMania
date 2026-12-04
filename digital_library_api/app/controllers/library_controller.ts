@@ -5,7 +5,20 @@ import db from '@adonisjs/lucid/services/db'
 import OpenLibraryService from '#services/open_library_service'
 import LoanService, { LibraryError } from '#services/loan_service'
 import LibraryQueries from '../queries/library_queries.js'
-import { registerValidator, loginValidator, bookValidator, importValidator, searchValidator, loanValidator, adminUserValidator, profileValidator, passwordValidator, bookRequestValidator } from '#validators/library'
+import {
+  registerValidator,
+  loginValidator,
+  bookValidator,
+  importValidator,
+  searchValidator,
+  loanValidator,
+  adminUserValidator,
+  profileValidator,
+  passwordValidator,
+  externalBookRequestValidator,
+  manualBookRequestValidator,
+  approveBookRequestValidator,
+} from '#validators/library'
 const external = new OpenLibraryService()
 const loans = new LoanService()
 const queries = new LibraryQueries()
@@ -18,6 +31,19 @@ async function emailTaken(email: string, exceptId: number) {
 }
 async function profile(id: number) {
   return db.from('users').where('id', id).select('id', 'full_name', 'email', 'role').first()
+}
+async function findBookByTitleAuthor(
+  client: Pick<typeof db, 'from'>,
+  title: string,
+  author: string
+) {
+  return client
+    .from('books')
+    .whereRaw('LOWER(TRIM(title)) = ? AND LOWER(TRIM(author)) = ?', [
+      title.trim().toLowerCase(),
+      author.trim().toLowerCase(),
+    ])
+    .first()
 }
 async function removeUser(id: number) {
   await db.transaction(async (trx) => {
@@ -139,57 +165,106 @@ export default class LibraryController {
   async requestBook(ctx: HttpContext) {
     if (await admin(ctx)) return ctx.response.forbidden({ message: 'Student required' })
 
-    const { key } = await ctx.request.validateUsing(bookRequestValidator)
-    let item
-    try {
-      item = await external.find(key)
-    } catch {
-      return ctx.response.status(503).send({ message: 'Book provider unavailable' })
-    }
-    if (!item) return ctx.response.notFound({ message: 'External book not found' })
+    const rawKey = ctx.request.input('key')
+    if (rawKey !== undefined && rawKey !== null) {
+      const { key } = await ctx.request.validateUsing(externalBookRequestValidator)
+      let item
+      try {
+        item = await external.find(key)
+      } catch {
+        return ctx.response.status(503).send({ message: 'Book provider unavailable' })
+      }
+      if (!item) return ctx.response.notFound({ message: 'External book not found' })
 
-    if (await Book.findBy('externalKey', key)) {
-      return ctx.response.conflict({ message: 'Book already imported' })
-    }
+      if (await Book.findBy('externalKey', key)) {
+        return ctx.response.conflict({ message: 'Book already imported' })
+      }
 
-    const existing = await db.from('book_requests').where('external_key', key).first()
-    if (existing?.status === 'pending') {
-      return ctx.response.conflict({ message: 'Book request already exists' })
-    }
-    if (existing?.status === 'approved') {
-      return ctx.response.conflict({ message: 'Book already imported' })
-    }
-
-    if (existing) {
-      await db.from('book_requests').where('id', existing.id).update({
-        user_id: ctx.auth.user!.id,
-        title: item.title,
-        author: item.author,
-        cover_url: item.coverUrl,
-        status: 'pending',
-        created_at: new Date(),
-        reviewed_at: null,
-      })
-      return ctx.response.ok({ id: existing.id, status: 'pending' })
-    }
-
-    try {
-      const [id] = await db.table('book_requests').insert({
-        user_id: ctx.auth.user!.id,
-        external_key: key,
-        title: item.title,
-        author: item.author,
-        cover_url: item.coverUrl,
-        status: 'pending',
-        created_at: new Date(),
-      })
-      return ctx.response.created({ id, status: 'pending' })
-    } catch (e) {
-      if ((e as { code?: string }).code === 'ER_DUP_ENTRY') {
+      const existing = await db.from('book_requests').where('external_key', key).first()
+      if (existing?.status === 'pending') {
         return ctx.response.conflict({ message: 'Book request already exists' })
       }
-      throw e
+      if (existing?.status === 'approved') {
+        return ctx.response.conflict({ message: 'Book already imported' })
+      }
+
+      if (existing) {
+        await db.from('book_requests').where('id', existing.id).update({
+          user_id: ctx.auth.user!.id,
+          title: item.title,
+          author: item.author,
+          cover_url: item.coverUrl,
+          status: 'pending',
+          created_at: new Date(),
+          reviewed_at: null,
+        })
+        return ctx.response.ok({ id: existing.id, status: 'pending' })
+      }
+
+      try {
+        const [id] = await db.table('book_requests').insert({
+          user_id: ctx.auth.user!.id,
+          external_key: key,
+          title: item.title,
+          author: item.author,
+          cover_url: item.coverUrl,
+          status: 'pending',
+          created_at: new Date(),
+        })
+        return ctx.response.created({ id, status: 'pending' })
+      } catch (e) {
+        if ((e as { code?: string }).code === 'ER_DUP_ENTRY') {
+          return ctx.response.conflict({ message: 'Book request already exists' })
+        }
+        throw e
+      }
     }
+
+    const data = await ctx.request.validateUsing(manualBookRequestValidator)
+    if (await findBookByTitleAuthor(db, data.title, data.author)) {
+      return ctx.response.conflict({ message: 'Book already imported' })
+    }
+
+    const existingPending = await db
+      .from('book_requests')
+      .where('status', 'pending')
+      .whereRaw('LOWER(TRIM(title)) = ? AND LOWER(TRIM(author)) = ?', [
+        data.title.toLowerCase(),
+        data.author.toLowerCase(),
+      ])
+      .first()
+    if (existingPending) {
+      return ctx.response.conflict({ message: 'Book request already exists' })
+    }
+
+    const [id] = await db.table('book_requests').insert({
+      user_id: ctx.auth.user!.id,
+      external_key: null,
+      title: data.title,
+      author: data.author,
+      cover_url: data.coverUrl ?? null,
+      status: 'pending',
+      created_at: new Date(),
+    })
+    return ctx.response.created({ id, status: 'pending' })
+  }
+
+  async myBookRequests(ctx: HttpContext) {
+    return db
+      .from('book_requests')
+      .select(
+        'id',
+        'external_key',
+        'title',
+        'author',
+        'cover_url',
+        'status',
+        'created_at',
+        'reviewed_at'
+      )
+      .where('user_id', ctx.auth.user!.id)
+      .orderBy('created_at', 'desc')
+      .limit(200)
   }
 
   async bookRequests(ctx: HttpContext) {
@@ -213,6 +288,10 @@ export default class LibraryController {
   async approveBookRequest(ctx: HttpContext) {
     if (!await admin(ctx)) return ctx.response.forbidden({ message: 'Administrator required' })
     const id = Number(ctx.params.id)
+    if (!Number.isInteger(id) || id < 1) {
+      return ctx.response.notFound({ message: 'Book request not found' })
+    }
+    const { copies } = await ctx.request.validateUsing(approveBookRequestValidator)
 
     try {
       await db.transaction(async (trx) => {
@@ -222,9 +301,9 @@ export default class LibraryController {
           .first()
         if (!request) throw new LibraryError(404, 'Book request not found')
 
-        const duplicate = await trx.from('books')
-          .where('external_key', request.external_key)
-          .first()
+        const duplicate = request.external_key
+          ? await trx.from('books').where('external_key', request.external_key).first()
+          : await findBookByTitleAuthor(trx, request.title, request.author)
         if (duplicate) throw new LibraryError(409, 'Book already imported')
 
         await trx.table('books').insert({
@@ -232,7 +311,7 @@ export default class LibraryController {
           author: request.author,
           external_key: request.external_key,
           cover_url: request.cover_url,
-          copies: 1,
+          copies,
           created_at: new Date(),
           updated_at: new Date(),
         })
@@ -242,7 +321,7 @@ export default class LibraryController {
           reviewed_at: new Date(),
         })
       })
-      return { id, status: 'approved' }
+      return { id, status: 'approved', copies }
     } catch (e) {
       if (e instanceof LibraryError) {
         return ctx.response.status(e.status).send({ message: e.message })
@@ -257,6 +336,9 @@ export default class LibraryController {
   async rejectBookRequest(ctx: HttpContext) {
     if (!await admin(ctx)) return ctx.response.forbidden({ message: 'Administrator required' })
     const id = Number(ctx.params.id)
+    if (!Number.isInteger(id) || id < 1) {
+      return ctx.response.notFound({ message: 'Book request not found' })
+    }
     const request = await db.from('book_requests')
       .where({ id, status: 'pending' })
       .first()

@@ -29,7 +29,9 @@ class _LibraryPageState extends State<LibraryPage> {
   static const Map<String, String> _tabLabels = {
     'Catalog': 'Catálogo',
     'Historial': 'Mis préstamos',
-    'Requests': 'Solicitudes',
+    'MyBookRequests': 'Mis solicitudes',
+    'Requests': 'Préstamos',
+    'BookRequests': 'Altas de libros',
     'Users': 'Usuarios',
     'Dashboard': 'Panel',
   };
@@ -97,7 +99,9 @@ class _LibraryPageState extends State<LibraryPage> {
     final path = switch (page) {
       'Catalog' => '/books',
       'Historial' => '/loans/me',
+      'MyBookRequests' => '/book-requests/me',
       'Requests' => '/loans',
+      'BookRequests' => '/book-requests',
       'Users' => '/users',
       _ => '/dashboard',
     };
@@ -192,6 +196,39 @@ class _LibraryPageState extends State<LibraryPage> {
       );
       await load('Catalog');
     }, success: book == null ? 'Libro agregado.' : 'Libro actualizado.');
+  }
+
+  Future<void> requestManualBook() async {
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => const _BookDialog(isRequest: true),
+    );
+    if (result == null || !mounted) return;
+
+    await run(() async {
+      await api.call('POST', '/book-requests', result);
+      await load('MyBookRequests');
+    }, success: 'Solicitud enviada. Un administrador la revisará.');
+  }
+
+  Future<void> approveBookRequest(Map<String, dynamic> request) async {
+    final copies = await showDialog<int>(
+      context: context,
+      builder: (_) => _ApproveCopiesDialog(
+        title: (request['title'] ?? '').toString(),
+        author: (request['author'] ?? '').toString(),
+      ),
+    );
+    if (copies == null || !mounted) return;
+
+    await run(() async {
+      await api.call(
+        'PATCH',
+        '/book-requests/${request['id']}/approve',
+        {'copies': copies},
+      );
+      await load('BookRequests');
+    }, success: 'Solicitud aprobada y libro añadido al catálogo.');
   }
 
   Future<bool> _confirm(String title, String text) async {
@@ -331,7 +368,11 @@ class _LibraryPageState extends State<LibraryPage> {
 
     final id = item['id'];
     final status = item['status']?.toString();
-    final showCover = tab == 'Catalog' || tab == 'External search';
+    final showCover =
+        tab == 'Catalog' ||
+        tab == 'External search' ||
+        tab == 'MyBookRequests' ||
+        tab == 'BookRequests';
 
     final lines = <String>[];
     if (tab == 'Catalog') {
@@ -341,6 +382,20 @@ class _LibraryPageState extends State<LibraryPage> {
       lines.add('Disponibles: ${copies - borrowed} de $copies');
     } else if (tab == 'External search') {
       lines.add('${item['author'] ?? ''}');
+    } else if (tab == 'MyBookRequests') {
+      lines.add('${item['author'] ?? ''}');
+      lines.add(
+        'Origen: ${item['external_key'] == null ? 'Registro manual' : 'Open Library'}',
+      );
+      lines.add('Estado: ${_statusLabels[status] ?? status ?? ''}');
+    } else if (tab == 'BookRequests') {
+      lines.add('${item['author'] ?? ''}');
+      if (item['user_name'] != null) {
+        lines.add('Solicitado por: ${item['user_name']}');
+      }
+      lines.add(
+        'Origen: ${item['external_key'] == null ? 'Registro manual' : 'Open Library'}',
+      );
     } else if (tab == 'Historial' || tab == 'Requests') {
       if (tab == 'Requests' && item['user_name'] != null) {
         lines.add('Estudiante: ${item['user_name']}');
@@ -389,6 +444,24 @@ class _LibraryPageState extends State<LibraryPage> {
                     });
                     await load('Catalog');
                   }, success: 'Libro importado al catálogo.'),
+                if (tab == 'External search' && !admin)
+                  _action('Solicitar registro', () async {
+                    await api.call('POST', '/book-requests', {'key': item['key']});
+                    await load('MyBookRequests');
+                  }, success: 'Solicitud enviada. Un administrador la revisará.'),
+                if (tab == 'BookRequests')
+                  Wrap(
+                    children: [
+                      TextButton(
+                        onPressed: busy ? null : () => approveBookRequest(item),
+                        child: const Text('Aprobar'),
+                      ),
+                      _action('Rechazar', () async {
+                        await api.call('PATCH', '/book-requests/$id/reject');
+                        await load('BookRequests');
+                      }, success: 'Solicitud rechazada.'),
+                    ],
+                  ),
                 if (tab == 'Users')
                   Wrap(
                     children: [
@@ -515,7 +588,12 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Widget mainView() {
-    final pages = ['Catalog', 'Historial', if (admin) ...['Requests', 'Users', 'Dashboard']];
+    final pages = [
+      'Catalog',
+      'Historial',
+      if (!admin) 'MyBookRequests',
+      if (admin) ...['Requests', 'BookRequests', 'Users', 'Dashboard'],
+    ];
     return Column(
       children: [
         if (busy) const LinearProgressIndicator(),
@@ -551,6 +629,11 @@ class _LibraryPageState extends State<LibraryPage> {
                 ActionChip(
                   label: const Text('Agregar libro'),
                   onPressed: busy ? null : () => editBook(),
+                ),
+              if (!admin)
+                ActionChip(
+                  label: const Text('Solicitar libro'),
+                  onPressed: busy ? null : () => requestManualBook(),
                 ),
             ],
           ),
@@ -620,12 +703,12 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 }
 
-/// Diálogo para crear o editar un libro. Es un widget propio para que
-/// sus controladores se liberen correctamente al cerrarse.
+/// Diálogo para crear o editar un libro (admin) o solicitar su registro (estudiante).
 class _BookDialog extends StatefulWidget {
   final Map<String, dynamic>? book;
+  final bool isRequest;
 
-  const _BookDialog({this.book});
+  const _BookDialog({this.book, this.isRequest = false});
 
   @override
   State<_BookDialog> createState() => _BookDialogState();
@@ -636,6 +719,7 @@ class _BookDialogState extends State<_BookDialog> {
   late final TextEditingController author;
   late final TextEditingController copies;
   late final TextEditingController coverUrl;
+  String? problem;
 
   @override
   void initState() {
@@ -658,41 +742,87 @@ class _BookDialogState extends State<_BookDialog> {
     super.dispose();
   }
 
+  void fail(String message) => setState(() => problem = message);
+
   void save() {
+    final t = title.text.trim();
+    final a = author.text.trim();
     final cover = coverUrl.text.trim();
+    if (t.isEmpty) return fail('Escribe el título del libro.');
+    if (a.isEmpty) return fail('Escribe el autor del libro.');
+
+    int? parsedCopies;
+    if (!widget.isRequest) {
+      parsedCopies = int.tryParse(copies.text.trim());
+      if (parsedCopies == null || parsedCopies < 1 || parsedCopies > 1000) {
+        return fail('Escribe una cantidad válida de copias (entre 1 y 1000).');
+      }
+    }
+
+    if (cover.isNotEmpty) {
+      final uri = Uri.tryParse(cover);
+      if (uri == null ||
+          !(uri.scheme == 'http' || uri.scheme == 'https') ||
+          uri.host.isEmpty) {
+        return fail('Escribe una URL válida de portada (http:// o https://).');
+      }
+    }
+
     Navigator.pop(context, <String, dynamic>{
-      'title': title.text.trim(),
-      'author': author.text.trim(),
-      'copies': int.tryParse(copies.text.trim()) ?? 0,
+      'title': t,
+      'author': a,
+      if (!widget.isRequest) 'copies': parsedCopies,
       if (cover.isNotEmpty) 'coverUrl': cover,
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final dialogTitle = widget.isRequest
+        ? 'Solicitar registro de libro'
+        : (widget.book == null ? 'Agregar libro' : 'Editar libro');
     return AlertDialog(
-      title: Text(widget.book == null ? 'Agregar libro' : 'Editar libro'),
+      title: Text(dialogTitle),
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (problem != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    problem!,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
               TextField(controller: title, decoration: _deco('Título')),
               const SizedBox(height: 12),
               TextField(controller: author, decoration: _deco('Autor')),
-              const SizedBox(height: 12),
-              TextField(
-                controller: copies,
-                keyboardType: TextInputType.number,
-                decoration: _deco('Copias'),
-              ),
+              if (!widget.isRequest) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: copies,
+                  keyboardType: TextInputType.number,
+                  decoration: _deco('Copias'),
+                ),
+              ],
               const SizedBox(height: 12),
               TextField(
                 controller: coverUrl,
                 keyboardType: TextInputType.url,
                 decoration: _deco('URL de portada (opcional)'),
               ),
+              if (widget.isRequest)
+                const Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: Text(
+                    'Tu solicitud será revisada por un administrador, quien definirá la cantidad de copias al aprobarla.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
             ],
           ),
         ),
@@ -702,7 +832,85 @@ class _BookDialogState extends State<_BookDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancelar'),
         ),
-        FilledButton(onPressed: save, child: const Text('Guardar')),
+        FilledButton(
+          onPressed: save,
+          child: Text(widget.isRequest ? 'Enviar solicitud' : 'Guardar'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Diálogo para que el administrador ingrese la cantidad de copias al aprobar un libro.
+class _ApproveCopiesDialog extends StatefulWidget {
+  final String title;
+  final String author;
+
+  const _ApproveCopiesDialog({required this.title, required this.author});
+
+  @override
+  State<_ApproveCopiesDialog> createState() => _ApproveCopiesDialogState();
+}
+
+class _ApproveCopiesDialogState extends State<_ApproveCopiesDialog> {
+  final copies = TextEditingController(text: '1');
+  String? problem;
+
+  @override
+  void dispose() {
+    copies.dispose();
+    super.dispose();
+  }
+
+  void confirm() {
+    final parsed = int.tryParse(copies.text.trim());
+    if (parsed == null || parsed < 1 || parsed > 1000) {
+      setState(() => problem = 'Ingresa una cantidad válida de copias (entre 1 y 1000).');
+      return;
+    }
+    Navigator.pop(context, parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Aprobar registro de libro'),
+      content: SizedBox(
+        width: 400,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
+            Text(widget.author),
+            const SizedBox(height: 12),
+            if (problem != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  problem!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            TextField(
+              controller: copies,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              onSubmitted: (_) => confirm(),
+              decoration: _deco('Cantidad de copias', Icons.numbers),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: confirm,
+          child: const Text('Aprobar y añadir'),
+        ),
       ],
     );
   }

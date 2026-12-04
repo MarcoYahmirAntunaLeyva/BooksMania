@@ -51,8 +51,20 @@ export const profileValidator = vine.compile(
 export const passwordValidator = vine.compile(
   vine.object({ password: vine.string().maxLength(128) })
 )
-export const bookRequestValidator = vine.compile(
+export const externalBookRequestValidator = vine.compile(
   vine.object({
     key: vine.string().regex(/^\/works\/OL\d+W$/),
+  })
+)
+export const manualBookRequestValidator = vine.compile(
+  vine.object({
+    title: vine.string().trim().minLength(1).maxLength(255),
+    author: vine.string().trim().minLength(1).maxLength(255),
+    coverUrl: vine.string().trim().url().maxLength(500).optional(),
+  })
+)
+export const approveBookRequestValidator = vine.compile(
+  vine.object({
+    copies: vine.number().withoutDecimals().min(1).max(1000),
   })
 )
