@@ -1,7 +1,4 @@
-# Digital Library — versión corregida
-
-Descomprime ENCIMA de tus carpetas `digital_library` y `digital_library_api`
-(reemplaza archivos; tus `node_modules` y `.dart_tool` no se tocan).
+# Digital Library 
 
 ## 1) Base de datos (una sola vez, si aún no existe)
 ```sql
@@ -29,7 +26,7 @@ flutter run --dart-define=API_URL=http://10.0.2.2:3333/api
 
 ## Cuentas demo
 - Admin:      admin@library.test   / DemoAdmin123!
-- Estudiante: student@library.test / DemoStudent123!
+- Estudiante: lalo@gmail.com / Lalo-123
 
 ## Verificación
 ```bash
