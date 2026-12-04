@@ -11,7 +11,7 @@ FLUSH PRIVILEGES;
 ## 2) Backend  (carpeta digital_library_api)
 ```bash
 npm install
-node ace migration:key
+node ace generate:key
 node ace migration:fresh --seed     # recrea tablas y carga datos demo
 node ace serve --hmr                # http://localhost:3333
 ```
