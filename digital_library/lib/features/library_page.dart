@@ -444,7 +444,7 @@ class _LibraryPageState extends State<LibraryPage> {
             const Icon(Icons.auto_stories, size: 90, color: _green),
             const SizedBox(height: 12),
             Text(
-              'Bienvenido a tu Biblioteca Digital',
+              'Bienvenido a BooksMania',
               style: Theme.of(context)
                   .textTheme
                   .headlineMedium
@@ -594,7 +594,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Digital Library'),
+        title: const Text('BooksMania'),
         actions: [
           if (user != null)
             IconButton(
