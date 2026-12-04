@@ -565,11 +565,6 @@ class _LibraryPageState extends State<LibraryPage> {
                 onSubmitted: (_) => run(find),
               ),
             ),
-            IconButton(
-              tooltip: 'Buscar',
-              onPressed: busy ? null : () => run(find),
-              icon: const Icon(Icons.search),
-            ),
           ],
         ),
         const SizedBox(height: 8),
