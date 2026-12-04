@@ -11,6 +11,7 @@ FLUSH PRIVILEGES;
 ## 2) Backend  (carpeta digital_library_api)
 ```bash
 npm install
+node ace migration:key
 node ace migration:fresh --seed     # recrea tablas y carga datos demo
 node ace serve --hmr                # http://localhost:3333
 ```
@@ -26,7 +27,7 @@ flutter run --dart-define=API_URL=http://10.0.2.2:3333/api
 
 ## Cuentas demo
 - Admin:      admin@library.test   / DemoAdmin123!
-- Estudiante: lalo@gmail.com / Lalo-123
+- Estudiante: student@library.test / DemoStudent123!
 
 ## Verificación
 ```bash
