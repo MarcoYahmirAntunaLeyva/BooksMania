@@ -201,25 +201,20 @@ URL base: `http://localhost:3333/api`. Las rutas protegidas requieren el token d
 
 ## Capturas de la aplicación funcionando
 
-Para cumplir la evidencia visual, toma capturas con ambos servicios ejecutándose y guárdalas en `docs/screenshots/`:
-
-```text
-docs/screenshots/login.png
-docs/screenshots/catalog.png
-docs/screenshots/loans.png
-docs/screenshots/admin-dashboard.png
-docs/screenshots/open-library-search.png
-```
-
-Inclúyelas aquí con Markdown:
-
-```markdown
+### Inicio de sesión
 ![Inicio de sesión](docs/screenshots/login.png)
-![Catálogo](docs/screenshots/catalog.png)
-![Préstamos](docs/screenshots/loans.png)
+
+### Catálogo (vista de estudiante)
+![Catálogo de libros](docs/screenshots/catalog.png)
+
+### Préstamos (vista de administrador)
+![Gestión de préstamos](docs/screenshots/loans.png)
+
+### Panel de administración
 ![Panel de administración](docs/screenshots/admin-dashboard.png)
+
+### Búsqueda en Open Library
 ![Búsqueda en Open Library](docs/screenshots/open-library-search.png)
-```
 
 Actualmente el repositorio solo contiene el favicon; no se agregan imágenes ficticias como evidencia de ejecución.
 
