@@ -25,8 +25,6 @@ flowchart LR
 
 ## Integrantes y contribuciones
 
-Los nombres se obtuvieron del historial de contribuciones del repositorio:
-
 | Integrante | Responsabilidades y contribuciones |
 |---|---|
 | Marco Yahmir Antuna Leyva | Desarrollo principal de la API con AdonisJS y TypeScript; rutas, controladores, modelos, migraciones, autenticación, autorización por roles, préstamos e integración con Open Library; desarrollo e integración de la interfaz Flutter; pruebas y configuración. Rol adicional: tester. |
@@ -35,7 +33,6 @@ Los nombres se obtuvieron del historial de contribuciones del repositorio:
 | David Jeshua Ramirez Jimenez | Tester y analista de calidad; revisión de funcionalidades, comprobación de flujos de usuario y apoyo en la validación del sistema. |
 | Fernando Jose Chavez Medina | Tester y analista de calidad; ejecución de pruebas, revisión de funcionalidades, validación de flujos de usuario y reporte de incidencias. |
 
-> Si el equipo académico utiliza nombres oficiales distintos a los registrados en Git, actualiza esta tabla antes de entregar.
 
 ## Tecnologías utilizadas
 
