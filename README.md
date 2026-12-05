@@ -216,7 +216,6 @@ URL base: `http://localhost:3333/api`. Las rutas protegidas requieren el token d
 ### Búsqueda en Open Library
 ![Búsqueda en Open Library](docs/screenshots/open-library-search.png)
 
-Actualmente el repositorio solo contiene el favicon; no se agregan imágenes ficticias como evidencia de ejecución.
 
 ## Pruebas y verificación
 
